@@ -1,16 +1,9 @@
-import base64
 import json
-import re
-import unicodedata
 from pathlib import Path
 import numpy as np
 import pandas as pd
 import streamlit as st
 import tensorflow as tf
-
-# Compatible avec les anciennes et les nouvelles versions de Streamlit
-ST_VERSION = tuple(int(x) for x in st.__version__.split(".")[:2])
-STRETCH = {"width": "stretch"} if ST_VERSION >= (1, 50) else {"use_container_width": True}
 
 BASE = Path(__file__).resolve().parent
 DATA = BASE / "data"
@@ -22,15 +15,6 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
-LOGO_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-<rect width="64" height="64" rx="16" fill="#0f4c4a"/>
-<rect x="13" y="36" width="9" height="15" rx="2" fill="#7fd1c1"/>
-<rect x="28" y="28" width="9" height="23" rx="2" fill="#b7e4d8"/>
-<rect x="43" y="18" width="9" height="33" rx="2" fill="#f2b84b"/>
-<path d="M13 27L30 16l8 5 13-11" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
-</svg>"""
-LOGO_URI = "data:image/svg+xml;base64," + base64.b64encode(LOGO_SVG.encode()).decode()
-
 st.markdown(
     """
     <style>
@@ -40,23 +24,41 @@ st.markdown(
             max-width: 1180px;
         }
         .hero-card {
-            display: flex; align-items: center; gap: 1.2rem; flex-wrap: wrap;
-            background: linear-gradient(115deg, #0b3533, #13635c);
-            border-bottom: 4px solid #f2b84b;
-            border-radius: 20px; padding: 1.4rem 1.6rem; margin-bottom: 1.1rem;
+            background: radial-gradient(circle at top left, rgba(139, 92, 246, 0.18), rgba(15, 23, 42, 0.88) 65%);
+            border: 1px solid rgba(167, 139, 250, 0.25);
+            border-radius: 18px;
+            padding: 1.25rem 1.5rem;
+            margin-bottom: 1.1rem;
         }
-        .hero-card img { width: 72px; height: 72px; }
-        .hero-title { font-size: 1.7rem; font-weight: 700; margin: 0; padding: 0; color: #fff; }
-        .hero-sub { font-size: 0.95rem; color: #d5f0ea; margin: 0.25rem 0 0 0; }
-        .brand { display: flex; align-items: center; gap: 0.7rem; font-weight: 700; font-size: 1.1rem; }
-        .brand img { width: 44px; height: 44px; }
+        .hero-badge {
+            display: inline-block;
+            font-size: 0.78rem;
+            font-weight: 600;
+            letter-spacing: 0.04em;
+            color: #c4b5fd;
+            background: rgba(139, 92, 246, 0.16);
+            border: 1px solid rgba(167, 139, 250, 0.3);
+            padding: 0.2rem 0.65rem;
+            border-radius: 999px;
+            margin-bottom: 0.5rem;
+        }
+        .hero-title {
+            font-size: 1.65rem;
+            font-weight: 700;
+            margin: 0 0 0.25rem 0;
+            color: #f8fafc;
+        }
+        .hero-sub {
+            font-size: 0.92rem;
+            color: #cbd5e1;
+            margin: 0;
+        }
         div[data-testid="stMetric"] {
-            background: rgba(19, 99, 92, 0.08);
-            border: 1px solid rgba(19, 99, 92, 0.3);
-            border-left: 5px solid #f2b84b;
-            border-radius: 14px; padding: 0.85rem 1rem;
+            background: rgba(30, 41, 59, 0.55);
+            border: 1px solid rgba(148, 163, 184, 0.18);
+            border-radius: 14px;
+            padding: 0.85rem 1rem;
         }
-        div[data-testid="stChatMessage"] { border-radius: 14px; }
     </style>
     """,
     unsafe_allow_html=True,
@@ -211,7 +213,7 @@ def load_data():
     tx["Amount"] = pd.to_numeric(tx.get("Amount", 0.0), errors="coerce").fillna(0.0)
 
     if "Category" not in budgets.columns:
-        budgets["Category"] = pd.Series(dtype=str)
+        budgets["Category"] = []
     budgets["Category"] = budgets["Category"].astype(str)
     budgets["Budget"] = pd.to_numeric(budgets.get("Budget", 0.0), errors="coerce").fillna(0.0)
     return tx, budgets
@@ -231,179 +233,157 @@ def compute_budget_table(tx_df: pd.DataFrame, budgets_df: pd.DataFrame) -> pd.Da
     return comp
 
 
-def normalize(text: str) -> str:
-    text = unicodedata.normalize("NFKD", text.lower().replace("’", "'"))
-    return "".join(c for c in text if not unicodedata.combining(c)).strip()
-
-
-# Mots français -> catégories du fichier (ignorées si absentes des données)
-SYNONYMS = {
-    "alimentation": ["Groceries"], "courses": ["Groceries"],
-    "restaurant": ["Restaurants", "Fast Food"], "cafe": ["Coffee Shops"],
-    "transport": ["Gas & Fuel", "Auto Insurance"], "carburant": ["Gas & Fuel"],
-    "factures": ["Utilities", "Internet", "Mobile Phone"], "abonnement": ["Television", "Music"],
-    "loyer": ["Mortgage & Rent"], "coiffeur": ["Haircut"], "divertissement": ["Entertainment", "Movies & DVDs"],
-}
-
-QUESTION_TEMPLATES = [
-    "Combien ai-je dépensé en {} ?", "Quel est le budget de {} ?", "Combien me reste-t-il pour {} ?",
-    "Ai-je dépassé le budget {} ?", "Quelle est ma dépense moyenne en {} ?",
-    "Combien d'opérations en {} ?", "Fais le point sur {}.", "Quelle part représente {} ?",
-]
-
-
-def extra_questions(tx_df: pd.DataFrame) -> list:
-    """100 questions construites à partir des vraies catégories du fichier."""
-    debits = tx_df[tx_df["Transaction Type"] == "debit"]
-    cats = debits["Category"].value_counts().index.tolist()
-    return [t.format(c) for t in QUESTION_TEMPLATES for c in cats][:100]
-
-
-def find_categories(q: str, known: list) -> list:
-    found = [c for c in known if re.search(rf"(?<!\w){re.escape(normalize(c))}(?!\w)", q)]
-    if found:
-        return [max(found, key=len)]
-    for word, cats in SYNONYMS.items():
-        if re.search(rf"\b{word}s?\b", q):
-            return [c for c in cats if c in known]
-    return []
-
-
-def answer_chatbot(question, tx_df, budgets_df, model=None, preprocessor=None, labels=None) -> str:
-    q = normalize(question)
-
-    def has(*words):
-        return any(w in q for w in words)
-
+def answer_chatbot(
+    question: str,
+    tx_df: pd.DataFrame,
+    budgets_df: pd.DataFrame,
+    model=None,
+    preprocessor=None,
+    labels=None,
+) -> str:
+    q = question.lower().strip()
     debits = tx_df[tx_df["Transaction Type"] == "debit"]
     credits = tx_df[tx_df["Transaction Type"] == "credit"]
+
     total_spent = float(debits["Amount"].sum())
     total_income = float(credits["Amount"].sum())
     balance = total_income - total_spent
-    by_cat = debits.groupby("Category")["Amount"].sum().sort_values(ascending=False)
+
+    spent_by_cat = debits.groupby("Category")["Amount"].sum().sort_values(ascending=False)
     comp = compute_budget_table(tx_df, budgets_df)
-    over = comp[comp["Remaining"] < 0].sort_values("Remaining")
+    over_budget = comp[comp["Remaining"] < 0].sort_values("Remaining")
 
-    def lines(series):
-        return "\n".join(f"- **{cat}** : `{val:,.2f}`" for cat, val in series.items())
-
-    def budget_lines(df):
-        return "\n".join(
-            f"- **{r['Category']}** : `{r['Spent']:,.2f}` / `{r['Budget']:,.2f}` (reste `{r['Remaining']:,.2f}`)"
-            for _, r in df.iterrows()
+    # 1. Salutations
+    if any(w in q for w in ["bonjour", "salut", "bonsoir", "hello", "coucou", "hey"]):
+        return (
+            f"Bonjour ! Nous avons actuellement **{len(tx_df):,} transactions** analysées sur la période filtrée.\n\n"
+            "Vous pouvez me demander :\n"
+            "- votre **solde** ou **revenus**\n"
+            "- vos **principales dépenses** ou **catégories**\n"
+            "- les **alertes / dépassements de budget**\n"
+            "- des **conseils budgétaires** ou classer une description (ex. *« classe : coffee shop »*)"
         )
 
-    # Classification IA
-    m = re.match(r"^(?:classe\s*:|categorie de |predire (?:la categorie de )?)\s*(.+)", q)
-    if m:
-        if model is None or preprocessor is None or not labels:
-            return "Le modèle de classification n'est pas disponible."
-        text = m.group(1).strip(" ?.!")
-        probs = model.predict(preprocessor(tf.constant([text])), verbose=0)[0]
-        i = int(np.argmax(probs))
-        return (f"**Classification IA** pour *« {text} »* :\n\n- **Catégorie estimée :** `{labels[i]}`\n"
-                f"- **Confiance :** `{float(probs[i]) * 100:.1f}%`")
+    # 2. Aide / questions possibles / utilisation
+    if any(
+        w in q
+        for w in [
+            "utiliser",
+            "comment",
+            "aide",
+            "help",
+            "fonctionne",
+            "capacit",
+            "quoi faire",
+            "peux-tu",
+            "peux tu",
+            "question",
+            "demander",
+            "exemple",
+            "suggestion",
+            "poser",
+        ]
+    ):
+        return (
+            "**Voici les catégories de questions que vous pouvez me poser :**\n\n"
+            "- **Bilan & solde :** *« Quel est mon solde ? »*, *« Combien j'ai gagné ? »*\n"
+            "- **Dépenses :** *« Quelles sont mes plus grosses dépenses ? »*, *« Top 5 catégories »*\n"
+            "- **Budget :** *« Quelles catégories dépassent leur budget ? »*, *« Mes alertes budget »*\n"
+            "- **Classification IA :** *« Classe : coffee shop »*, *« Catégorie de Netflix »*\n"
+            "- **Conseils :** *« Comment économiser ? »*, *« Donne-moi des conseils budgétaires »*\n\n"
+            "Consultez également le panneau **« 💡 Voir 100 questions possibles à poser »** juste au-dessus du chat."
+        )
 
-    if re.match(r"^(bonjour|salut|bonsoir|hello|coucou|hey)\b", q) and len(q.split()) <= 4:
-        return f"Bonjour ! **{len(tx_df):,} transactions** sont analysées. Demandez-moi votre solde, vos dépenses ou vos alertes budget."
-    if re.match(r"^merci\b", q):
-        return "Avec plaisir ! Avez-vous une autre question sur vos finances ?"
+    # 3. Classification rapide depuis le chat ("classe : ...", "catégorie de ...")
+    prefixes = ["classe :", "classe:", "catégorie de ", "categorie de ", "prédire ", "predire "]
+    if any(prefix in q for prefix in prefixes):
+        text_to_classify = q
+        for prefix in prefixes:
+            if prefix in q:
+                text_to_classify = q.split(prefix, 1)[1].strip()
+                break
+        if text_to_classify and model is not None and preprocessor is not None and labels:
+            seq = preprocessor(tf.constant([text_to_classify]))
+            probs = model.predict(seq, verbose=0)[0]
+            best_i = int(np.argmax(probs))
+            return (
+                f"**Classification IA** pour *« {text_to_classify} »* :\n\n"
+                f"- **Catégorie estimée :** `{labels[best_i]}`\n"
+                f"- **Confiance :** `{float(probs[best_i]) * 100:.1f}%`"
+            )
 
-    # Aide à l'utilisation
-    if has("reinitialiser"):
-        return "Cliquez sur **Nouveau fil** au-dessus de la conversation."
-    if has("filtrer"):
-        return "Utilisez **Comptes analysés** et **Intervalle de dates** dans la barre latérale."
-    if has("tester le modele"):
-        return "Ouvrez l'onglet **Prédiction BiLSTM**, ou écrivez *« Classe : coffee shop »*."
-    if has("utiliser", "fonctionne", "sais-tu", "questions a", "aide", "help", "m'aider"):
-        return ("Je réponds sur :\n- le **solde** et les **revenus**\n- les **dépenses** par catégorie\n"
-                "- le **budget** et ses alertes\n- la **classification** (*« Classe : netflix »*)\n- des **conseils**")
+    # 4. Solde / revenus / bilan
+    if any(
+        k in q
+        for k in [
+            "solde",
+            "bilan",
+            "résumé",
+            "resume",
+            "revenu",
+            "crédit",
+            "credit",
+            "épargne",
+            "epargne",
+            "reste",
+        ]
+    ):
+        statut = (
+            "Le solde est **positif** sur la sélection actuelle."
+            if balance >= 0
+            else "Attention : les dépenses dépassent les revenus sur la sélection actuelle."
+        )
+        return (
+            f"**Bilan financier ({len(tx_df):,} opérations)**\n\n"
+            f"- **Revenus (`credit`) :** `{total_income:,.2f}`\n"
+            f"- **Dépenses (`debit`) :** `{total_spent:,.2f}`\n"
+            f"- **Solde net :** `{balance:,.2f}`\n\n"
+            f"{statut}"
+        )
 
-    # Conseils
-    if has("conseil", "astuce", "economis", "economiser", "reduire", "recommandation", "habitude",
-           "ameliorer", "optimiser", "equilibrer", "methode", "effort", "surveiller", "reajuster"):
-        tips = []
-        if not over.empty:
-            tips.append(f"Priorité : **{over.iloc[0]['Category']}**, le plus fort dépassement.")
-        if not by_cat.empty:
-            tips.append(f"Votre premier poste est **{by_cat.index[0]}** (`{by_cat.iloc[0]:,.2f}`) : fixez-lui un plafond.")
-        tips += ["Vérifiez vos abonnements et supprimez ceux que vous n'utilisez pas.",
-                 "Mettez de côté une somme fixe dès réception du salaire.",
-                 "Faites un point sur vos dépenses chaque semaine."]
-        return "**Conseils pratiques**\n\n" + "\n".join(f"- {t}" for t in tips)
+    # 5. Dépenses / catégories
+    if any(
+        k in q
+        for k in ["dépense", "depense", "catégorie", "categorie", "top", "plus", "coûte", "coute", "débit", "debit"]
+    ):
+        if spent_by_cat.empty:
+            return "Aucune dépense (`debit`) trouvée avec les filtres actifs."
+        lignes = "\n".join([f"- **{cat}** : `{val:,.2f}`" for cat, val in spent_by_cat.head(5).items()])
+        return f"**Top 5 des catégories de dépenses**\n\n{lignes}"
 
-    # Question sur une catégorie précise
-    known = sorted(set(tx_df["Category"]) | set(budgets_df["Category"]))
-    cats = find_categories(q, known)
-    if cats:
-        parts = []
-        for cat in cats:
-            d = debits[debits["Category"] == cat]
-            spent = float(d["Amount"].sum())
-            share = spent / total_spent * 100 if total_spent else 0
-            avg = spent / len(d) if len(d) else 0
-            text = (f"**{cat}**\n\n- Dépensé : `{spent:,.2f}` (`{share:.1f}%` du total)\n"
-                    f"- Opérations : `{len(d)}`, moyenne : `{avg:,.2f}`")
-            row = comp[comp["Category"] == cat]
-            if row.empty:
-                text += "\n- Aucun budget défini"
-            else:
-                r = row.iloc[0]
-                state = "dépassé" if r["Remaining"] < 0 else "respecté"
-                text += f"\n- Budget : `{r['Budget']:,.2f}`, reste : `{r['Remaining']:,.2f}` (**{state}**)"
-            parts.append(text)
-        return "\n\n".join(parts)
+    # 6. Budget / alertes
+    if any(k in q for k in ["budget", "dépasse", "depasse", "alerte", "limite", "écart", "ecart"]):
+        if over_budget.empty:
+            return "Aucune catégorie ne dépasse son budget sur les données filtrées."
+        lignes = "\n".join(
+            [
+                f"- **{r['Category']}** : `{r['Spent']:,.2f}` / `{r['Budget']:,.2f}` "
+                f"(écart : `-{abs(r['Remaining']):,.2f}`)"
+                for _, r in over_budget.head(5).iterrows()
+            ]
+        )
+        return f"**Catégories en dépassement budgétaire**\n\n{lignes}"
 
-    # Budget et alertes
-    if has("budget", "depassement", "depassent", "alerte", "limite", "plafond", "ecart", "marge", "deficit", "100%"):
-        if comp.empty:
-            return "Aucun budget n'est défini."
-        if has("respect", "marge"):
-            ok = comp[comp["Remaining"] >= 0].sort_values("Remaining", ascending=False)
-            return "**Budgets respectés**\n\n" + (budget_lines(ok.head(8)) or "Aucun.")
-        if has("proche"):
-            near = comp[(comp["Usage_%"] >= 80) & (comp["Remaining"] >= 0)]
-            return "**Proches de la limite (80 % et plus)**\n\n" + (budget_lines(near) or "Aucune.")
-        if has("global", "taux", "compare", "etat", "total", "realiste", "limites"):
-            b, sp = float(comp["Budget"].sum()), float(comp["Spent"].sum())
-            rate = sp / b * 100 if b else 0
-            return (f"**Budget global**\n\n- Prévu : `{b:,.2f}`\n- Dépensé : `{sp:,.2f}`\n"
-                    f"- Reste : `{b - sp:,.2f}`\n- Utilisation : `{rate:.1f}%`\n- Catégories en dépassement : `{len(over)}`")
-        if over.empty:
-            return "Aucune catégorie ne dépasse son budget."
-        return f"**{len(over)} catégorie(s) en dépassement**\n\n" + budget_lines(over.head(8))
+    # 7. Conseils
+    if any(k in q for k in ["conseil", "astuce", "économis", "economis", "réduire", "reduire", "recommandation"]):
+        conseils = [
+            "Identifiez les postes récurrents et fixez un plafond hebdomadaire sur les catégories variables.",
+            "Comparez régulièrement le montant dépensé au budget prévu pour ajuster vos priorités.",
+        ]
+        if not over_budget.empty:
+            pire = over_budget.iloc[0]["Category"]
+            conseils.insert(0, f"Vérifiez en priorité **{pire}**, qui présente le dépassement le plus important.")
+        return "**Conseils pratiques**\n\n" + "\n".join([f"- {c}" for c in conseils])
 
-    # Comptages et moyennes
-    if has("combien") and has("operation", "transaction") and not has("moyenne"):
-        return f"- Total : `{len(tx_df):,}`\n- Crédits : `{len(credits):,}`\n- Débits : `{len(debits):,}`"
-    if has("moyenne"):
-        avg = float(debits["Amount"].mean()) if len(debits) else 0
-        return f"Dépense moyenne par transaction : `{avg:,.2f}`"
-
-    # Classements et bilan
-    ranking = has("categorie", "top", "grosse", "grandes depenses", "poste", "repartition", "coute", "ou va")
-    summary = has("solde", "bilan", "resume", "synthese", "revenu", "credit", "epargne", "reste", "gagne",
-                  "total", "ratio", "sante", "difference")
-    if ranking or (not summary and has("depense", "debit")):
-        if by_cat.empty:
-            return "Aucune dépense trouvée avec les filtres actifs."
-        if has("moins"):
-            return "**Catégories les moins coûteuses**\n\n" + lines(by_cat.tail(5).sort_values())
-        if has("deuxieme") and len(by_cat) > 1:
-            return "**Deuxième catégorie la plus coûteuse**\n\n" + lines(by_cat.iloc[1:2])
-        if has("operation"):
-            return "**Catégories les plus fréquentes**\n\n" + lines(debits["Category"].value_counts().head(5))
-        return "**Top 5 des catégories de dépenses**\n\n" + lines(by_cat.head(5))
-    if summary:
-        rate = f"`{total_spent / total_income * 100:.1f}%`" if total_income else "non calculable"
-        status = "✅ Solde **positif**." if balance >= 0 else "⚠️ Les dépenses dépassent les revenus."
-        return (f"**Bilan financier ({len(tx_df):,} opérations)**\n\n- Revenus : `{total_income:,.2f}`\n"
-                f"- Dépenses : `{total_spent:,.2f}`\n- Solde net : `{balance:,.2f}`\n"
-                f"- Ratio dépenses / revenus : {rate}\n\n{status}")
-
-    return ("Je n'ai pas compris la question. Essayez *« Quel est mon solde ? »*, "
-            "*« Mes alertes budget »* ou *« Classe : coffee shop »*.")
+    # 8. Réponse si la demande n'est pas reconnue
+    return (
+        f"Je n'ai pas reconnu de requête financière précise dans *« {question} »*.\n\n"
+        "Essayez par exemple :\n"
+        "- *« Quel est mon solde ? »*\n"
+        "- *« Quelles sont mes plus grandes dépenses ? »*\n"
+        "- *« Quelles catégories dépassent leur budget ? »*\n"
+        "- *« Classe : coffee shop »*"
+    )
 
 
 try:
@@ -415,7 +395,7 @@ except Exception as exc:
     st.stop()
 
 with st.sidebar:
-    st.markdown(f'<div class="brand"><img src="{LOGO_URI}" alt="Logo">Finance AI · Groupe 11</div>', unsafe_allow_html=True)
+    st.markdown("### Finance AI · Groupe 11")
     st.caption("Modèle BiLSTM · Prétraitement NLP · Analyse budgétaire")
     st.divider()
 
@@ -451,13 +431,13 @@ if isinstance(selected_range, tuple) and len(selected_range) == 2:
     ]
 
 st.markdown(
-    f"""
+    """
     <div class="hero-card">
-        <img src="{LOGO_URI}" alt="Logo Finance AI">
-        <div>
-            <h1 class="hero-title">Assistant Intelligent de Gestion Financière</h1>
-            <p class="hero-sub">Groupe 11 : chat, classification BiLSTM et suivi budgétaire.</p>
-        </div>
+        <span class="hero-badge">GROUPE 11 · DEEP LEARNING &amp; STREAMLIT</span>
+        <h1 class="hero-title">Assistant Intelligent de Gestion Financière</h1>
+        <p class="hero-sub">
+            Dialogue interactif, classification de transactions par modèle LSTM/BiLSTM et pilotage budgétaire.
+        </p>
     </div>
     """,
     unsafe_allow_html=True,
@@ -493,13 +473,14 @@ with tab_chat:
     with top_bar_l:
         st.markdown("#### Conversation avec l'assistant financier")
     with top_bar_r:
-        if st.button("Nouveau fil", **STRETCH):
+        if st.button("Nouveau fil", use_container_width=True):
             st.session_state.chat_msgs = [
                 {
                     "role": "assistant",
                     "content": "Nouvelle conversation prête. Posez une question sur votre solde, vos dépenses ou votre budget.",
                 }
             ]
+            st.session_state["last_handled_q"] = None
             st.rerun()
 
     if "chat_msgs" not in st.session_state:
@@ -516,20 +497,20 @@ with tab_chat:
         "Alertes budget",
         "Conseils d'économie",
     ]
-    def queue_question(key):
-        # Met la question en attente puis vide le widget (pas de répétition)
-        if st.session_state.get(key):
-            st.session_state["pending_q"] = st.session_state[key]
-            st.session_state[key] = None
-
     if hasattr(st, "pills"):
-        st.pills("Suggestions rapides", options=quick_prompts, key="quick_pill_prompt",
-                 on_change=queue_question, args=("quick_pill_prompt",))
+        pill_choice = st.pills(
+            "Suggestions rapides",
+            options=quick_prompts,
+            selection_mode="single",
+            key="quick_pill_prompt",
+        )
+    else:
+        pill_choice = None
 
-    all_questions = list(dict.fromkeys(SUGGESTED_QUESTIONS + extra_questions(raw_tx)))
-    st.selectbox(f"💡 Choisir parmi {len(all_questions)} questions possibles", options=all_questions,
-                 index=None, placeholder="Tapez un mot pour chercher...", key="question_pick",
-                 on_change=queue_question, args=("question_pick",))
+    with st.expander("💡 Voir 100 questions possibles à poser"):
+        st.write("Copiez l'une de ces questions dans la barre de chat :")
+        for i, item in enumerate(SUGGESTED_QUESTIONS, start=1):
+            st.markdown(f"{i}. {item}")
 
     chat_box = st.container(border=True, height=390)
     with chat_box:
@@ -539,14 +520,12 @@ with tab_chat:
                 st.markdown(m["content"])
 
     typed_q = st.chat_input("Demandez votre solde, vos top dépenses, les alertes budget ou des conseils...")
-    active_q = typed_q or st.session_state.pop("pending_q", None)
+    active_q = typed_q or pill_choice
 
-    if active_q:
+    if active_q and active_q != st.session_state.get("last_handled_q"):
+        st.session_state["last_handled_q"] = active_q
         st.session_state.chat_msgs.append({"role": "user", "content": active_q})
-        try:
-            reply_txt = answer_chatbot(active_q, filtered_tx, budgets, model, preprocessor, labels)
-        except Exception:
-            reply_txt = "Impossible de traiter cette question. Essayez de la reformuler."
+        reply_txt = answer_chatbot(active_q, filtered_tx, budgets, model, preprocessor, labels)
         st.session_state.chat_msgs.append({"role": "assistant", "content": reply_txt})
         st.rerun()
 
@@ -610,7 +589,7 @@ with tab_pred:
                         "Probabilité (%)": [round(float(probs[int(i)]) * 100.0, 1) for i in top3_idx],
                     }
                 )
-                st.dataframe(top3_df, hide_index=True, **STRETCH)
+                st.dataframe(top3_df, hide_index=True, use_container_width=True)
 
             st.session_state.pred_log.insert(
                 0,
@@ -625,7 +604,7 @@ with tab_pred:
 
     if st.session_state.pred_log:
         st.markdown("##### Prédictions récentes")
-        st.dataframe(pd.DataFrame(st.session_state.pred_log), hide_index=True, **STRETCH)
+        st.dataframe(pd.DataFrame(st.session_state.pred_log), hide_index=True, use_container_width=True)
 
 with tab_summary:
     st.markdown("#### Vue analytique des transactions")
@@ -648,7 +627,7 @@ with tab_summary:
         with st.container(border=True):
             st.markdown("##### Répartition par catégorie")
             st.bar_chart(subset.groupby("Category")["Amount"].sum().sort_values(ascending=False), height=280)
-        st.dataframe(subset.sort_values("Date", ascending=False), **STRETCH, height=320)
+        st.dataframe(subset.sort_values("Date", ascending=False), use_container_width=True, height=320)
     else:
         st.info("Aucune opération à afficher pour ce filtre.")
 
@@ -664,7 +643,7 @@ with tab_budget:
                     "Usage_%": "{:.1f}%",
                 }
             ),
-            **STRETCH,
+            use_container_width=True,
             height=290,
         )
 
