@@ -10,7 +10,7 @@ DATA = BASE / "data"
 
 st.set_page_config(
     page_title="Finance AI — Groupe 11",
-    page_icon="✦",
+    page_icon="💰",
     layout="wide",
     initial_sidebar_state="expanded",
 )
@@ -172,7 +172,7 @@ except Exception as exc:
     st.stop()
 
 with st.sidebar:
-    st.markdown("### ✦ Finance AI · Groupe 11")
+    st.markdown("### Finance AI · Groupe 11")
     st.caption("Modèle BiLSTM · Prétraitement NLP · Analyse budgétaire")
     st.divider()
 
@@ -211,7 +211,7 @@ st.markdown(
     """
     <div class="hero-card">
         <span class="hero-badge">GROUPE 11 · DEEP LEARNING &amp; STREAMLIT</span>
-        <h1 class="hero-title">✦ Assistant Intelligent de Gestion Financière</h1>
+        <h1 class="hero-title">Assistant Intelligent de Gestion Financière</h1>
         <p class="hero-sub">
             Dialogue interactif, classification de transactions par modèle LSTM/BiLSTM et pilotage budgétaire.
         </p>
@@ -238,10 +238,10 @@ st.write("")
 
 tab_chat, tab_pred, tab_summary, tab_budget = st.tabs(
     [
-        "✦ Assistant Chat",
+        "💬 Assistant Chat",
         "⚡ Prédiction BiLSTM",
-        "◈ Transactions",
-        "◎ Budget",
+        "📊 Transactions",
+        "🎯 Budget",
     ]
 )
 
@@ -257,6 +257,7 @@ with tab_chat:
                     "content": "Nouvelle conversation prête. Posez une question sur votre solde, vos dépenses ou votre budget.",
                 }
             ]
+            st.session_state["last_handled_q"] = None
             st.rerun()
 
     if "chat_msgs" not in st.session_state:
@@ -283,7 +284,7 @@ with tab_chat:
     chat_box = st.container(border=True, height=390)
     with chat_box:
         for m in st.session_state.chat_msgs:
-            avatar = "✦" if m["role"] == "assistant" else "👤"
+            avatar = "🤖" if m["role"] == "assistant" else "🧑"
             with st.chat_message(m["role"], avatar=avatar):
                 st.markdown(m["content"])
 
@@ -417,7 +418,7 @@ with tab_budget:
             c_txt.write(f"**{r['Category']}** · `{r['Spent']:,.2f}` / `{r['Budget']:,.2f}` (`{pct:.1f}%`)")
             c_bar.progress(ratio)
             if r["Remaining"] < 0:
-                st.caption(f"⚠️ Dépassement de `{abs(r['Remaining']):,.2f}` sur **{r['Category']}**.")
+                st.caption(f"Dépassement de `{abs(r['Remaining']):,.2f}` sur **{r['Category']}**.")
 
     st.caption(
         "Remarque : l'unité monétaire n'est pas spécifiée dans les fichiers CSV fournis ; "
