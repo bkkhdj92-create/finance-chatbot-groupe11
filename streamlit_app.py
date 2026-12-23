@@ -64,6 +64,118 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
+SUGGESTED_QUESTIONS = [
+    # --- 1. Solde, revenus et bilan (20) ---
+    "Quel est mon solde net actuel ?",
+    "Quel est mon bilan financier global ?",
+    "Combien ai-je gagné au total ?",
+    "Quel est le total de mes revenus ?",
+    "Quel est le total de mes crédits ?",
+    "Quel est le total de mes dépenses ?",
+    "Quel est le total de mes débits ?",
+    "Est-ce que mon solde est positif ou négatif ?",
+    "Combien me reste-t-il après mes dépenses ?",
+    "Quelle est la différence entre mes revenus et mes dépenses ?",
+    "Fais-moi un résumé de mes finances.",
+    "Combien d'opérations de crédit ai-je effectuées ?",
+    "Combien d'opérations de débit ai-je effectuées ?",
+    "Quel est mon niveau d'épargne estimé ?",
+    "Ai-je dépensé plus que ce que j'ai gagné ?",
+    "Donne-moi une synthèse rapide de mon compte.",
+    "Quel est mon ratio dépenses / revenus ?",
+    "Quelle est la santé financière de mes comptes ?",
+    "Peux-tu me donner mon bilan sur la période sélectionnée ?",
+    "Combien de transactions sont incluses dans l'analyse ?",
+
+    # --- 2. Dépenses et catégories (20) ---
+    "Quelles sont mes plus grandes dépenses ?",
+    "Quel est mon top 5 des catégories de dépenses ?",
+    "Quelle catégorie me coûte le plus cher ?",
+    "Où va la majorité de mon argent ?",
+    "Quelles sont les catégories où je dépense le moins ?",
+    "Donne-moi le classement de mes dépenses par catégorie.",
+    "Combien ai-je dépensé en alimentation ?",
+    "Combien ai-je dépensé en restaurant ?",
+    "Combien ai-je dépensé en shopping ?",
+    "Combien ai-je dépensé en transport ?",
+    "Combien ai-je dépensé en factures et abonnements ?",
+    "Quelles sont mes dépenses moyennes ?",
+    "Combien je dépense en moyenne par transaction ?",
+    "Quels postes représentent les plus gros montants ?",
+    "Peux-tu analyser la répartition de mes débits ?",
+    "Quelle est la deuxième catégorie la plus coûteuse ?",
+    "Quelles catégories concentrent le plus d'opérations ?",
+    "Quelle est la part des dépenses variables ?",
+    "Affiche un résumé de mes dépenses par catégorie.",
+    "Quelles dépenses devrais-je surveiller en priorité ?",
+
+    # --- 3. Budget, écarts et alertes (20) ---
+    "Quelles catégories dépassent leur budget ?",
+    "Ai-je des alertes budgétaires ?",
+    "Quel est mon dépassement total de budget ?",
+    "Quelle catégorie a le plus gros dépassement ?",
+    "Quelles catégories respectent encore leur budget ?",
+    "Suis-je dans les limites de mon budget ?",
+    "Compare mes dépenses à mon budget.",
+    "Combien reste-t-il sur mon budget global ?",
+    "Quelles catégories sont proches de la limite ?",
+    "Quels budgets sont à 100% ou plus ?",
+    "Quel est le taux d'utilisation de mon budget ?",
+    "Y a-t-il des écarts importants entre prévu et réel ?",
+    "Liste les catégories en déficit budgétaire.",
+    "Quelles catégories ont la plus grande marge restante ?",
+    "Mon budget est-il réaliste par rapport à mes dépenses ?",
+    "Quelle catégorie dois-je réajuster dans mon budget ?",
+    "Combien de catégories sont en dépassement ?",
+    "Donne-moi les détails des alertes budget.",
+    "Quels postes dépassent le plafond fixé ?",
+    "Fais un état des lieux de mes budgets.",
+
+    # --- 4. Classification IA / Modèle BiLSTM (20) ---
+    "Classe : coffee shop",
+    "Classe : grocery store",
+    "Classe : monthly paycheck",
+    "Classe : netflix subscription",
+    "Classe : uber ride",
+    "Classe : amazon purchase",
+    "Classe : electricity bill",
+    "Classe : gym membership",
+    "Classe : restaurant dinner",
+    "Classe : gas station",
+    "Catégorie de Starbucks",
+    "Catégorie de Spotify",
+    "Catégorie de Walmart",
+    "Catégorie de Apple Store",
+    "Catégorie de Shell gas",
+    "Prédire la catégorie de pharmacy",
+    "Prédire la catégorie de hotel booking",
+    "Prédire la catégorie de rent payment",
+    "Prédire la catégorie de internet bill",
+    "Prédire la catégorie de salary deposit",
+
+    # --- 5. Conseils et aide à l'utilisation (20) ---
+    "Donne-moi des conseils pour mieux gérer mon budget.",
+    "Comment puis-je économiser davantage ?",
+    "Comment réduire mes dépenses mensuelles ?",
+    "Quelles astuces pour éviter les dépassements de budget ?",
+    "Quelle est ta meilleure recommandation financière ?",
+    "Sur quelle catégorie dois-je faire des efforts ?",
+    "Comment améliorer mon solde net ?",
+    "Quelles habitudes adopter pour dépenser moins ?",
+    "Donne-moi 3 conseils pratiques pour mes finances.",
+    "Comment optimiser mes dépenses récurrentes ?",
+    "Comment équilibrer mes revenus et mes dépenses ?",
+    "Quelle méthode pour suivre mon budget efficacement ?",
+    "Comment puis-je vous utiliser ?",
+    "Quelles sont les questions à vous poser ?",
+    "Comment fonctionne cet assistant ?",
+    "Que sais-tu faire exactement ?",
+    "Peux-tu m'aider à analyser mes transactions ?",
+    "Comment filtrer mes données par compte ?",
+    "Comment tester le modèle de prédiction IA ?",
+    "Comment réinitialiser la conversation ?",
+]
+
 
 @st.cache_resource
 def load_assets():
@@ -152,7 +264,7 @@ def answer_chatbot(
             "- des **conseils budgétaires** ou classer une description (ex. *« classe : coffee shop »*)"
         )
 
-    # 2. Aide / utilisation
+    # 2. Aide / questions possibles / utilisation
     if any(
         w in q
         for w in [
@@ -165,16 +277,21 @@ def answer_chatbot(
             "quoi faire",
             "peux-tu",
             "peux tu",
+            "question",
+            "demander",
+            "exemple",
+            "suggestion",
+            "poser",
         ]
     ):
         return (
-            "**Comment m'utiliser ?**\n\n"
-            "- **Bilan & solde :** *« Quel est mon solde ? »* ou *« Combien j'ai gagné ? »*\n"
-            "- **Dépenses :** *« Quelles sont mes plus grosses dépenses ? »* ou *« Top catégories »*\n"
-            "- **Budget :** *« Quelles catégories dépassent leur budget ? »*\n"
-            "- **Conseils :** *« Donne-moi des conseils pour économiser »*\n"
-            "- **Classification IA :** *« Classe : grocery store »* (ou utilise l'onglet **⚡ Prédiction BiLSTM**)\n"
-            "- **Filtres :** utilise la barre latérale à gauche pour filtrer par **compte** ou **date**."
+            "**Voici les catégories de questions que vous pouvez me poser :**\n\n"
+            "- **Bilan & solde :** *« Quel est mon solde ? »*, *« Combien j'ai gagné ? »*\n"
+            "- **Dépenses :** *« Quelles sont mes plus grosses dépenses ? »*, *« Top 5 catégories »*\n"
+            "- **Budget :** *« Quelles catégories dépassent leur budget ? »*, *« Mes alertes budget »*\n"
+            "- **Classification IA :** *« Classe : coffee shop »*, *« Catégorie de Netflix »*\n"
+            "- **Conseils :** *« Comment économiser ? »*, *« Donne-moi des conseils budgétaires »*\n\n"
+            "Consultez également le panneau **« 💡 Voir 100 questions possibles à poser »** juste au-dessus du chat."
         )
 
     # 3. Classification rapide depuis le chat ("classe : ...", "catégorie de ...")
@@ -389,6 +506,11 @@ with tab_chat:
         )
     else:
         pill_choice = None
+
+    with st.expander("💡 Voir 100 questions possibles à poser"):
+        st.write("Copiez l'une de ces questions dans la barre de chat :")
+        for i, item in enumerate(SUGGESTED_QUESTIONS, start=1):
+            st.markdown(f"{i}. {item}")
 
     chat_box = st.container(border=True, height=390)
     with chat_box:
