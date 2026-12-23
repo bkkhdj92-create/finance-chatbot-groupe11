@@ -9,8 +9,8 @@ BASE = Path(__file__).parent
 DATA = BASE / "data"
 
 st.set_page_config(
-    page_title="Finance Assistant — Groupe 11",
-    page_icon="💰",
+    page_title="Finance AI — Groupe 11",
+    page_icon="✦",
     layout="wide",
     initial_sidebar_state="expanded",
 )
@@ -18,16 +18,46 @@ st.set_page_config(
 st.markdown(
     """
     <style>
-        .main-header {
-            padding: 1rem 1.25rem;
-            border-radius: 12px;
-            background: linear-gradient(135deg, rgba(124, 58, 237, 0.16), rgba(80, 11, 8, 0.22));
-            border: 1px solid rgba(167, 139, 250, 0.25);
-            margin-bottom: 1rem;
+        .block-container {
+            padding-top: 1.5rem;
+            padding-bottom: 2.5rem;
+            max-width: 1180px;
         }
-        .sub-note {
-            color: #9ca3af;
-            font-size: 0.9rem;
+        .hero-card {
+            background: radial-gradient(circle at top left, rgba(139, 92, 246, 0.18), rgba(15, 23, 42, 0.85) 65%);
+            border: 1px solid rgba(167, 139, 250, 0.25);
+            border-radius: 18px;
+            padding: 1.25rem 1.5rem;
+            margin-bottom: 1.1rem;
+        }
+        .hero-badge {
+            display: inline-block;
+            font-size: 0.78rem;
+            font-weight: 600;
+            letter-spacing: 0.04em;
+            color: #c4b5fd;
+            background: rgba(139, 92, 246, 0.16);
+            border: 1px solid rgba(167, 139, 250, 0.3);
+            padding: 0.2rem 0.65rem;
+            border-radius: 999px;
+            margin-bottom: 0.5rem;
+        }
+        .hero-title {
+            font-size: 1.65rem;
+            font-weight: 700;
+            margin: 0 0 0.25rem 0;
+            color: #f8fafc;
+        }
+        .hero-sub {
+            font-size: 0.92rem;
+            color: #cbd5e1;
+            margin: 0;
+        }
+        div[data-testid="stMetric"] {
+            background: rgba(30, 41, 59, 0.55);
+            border: 1px solid rgba(148, 163, 184, 0.18);
+            border-radius: 14px;
+            padding: 0.85rem 1rem;
         }
     </style>
     """,
@@ -82,57 +112,54 @@ def answer_chatbot(question: str, tx_df: pd.DataFrame, budgets_df: pd.DataFrame)
     over_budget = comp[comp["Remaining"] < 0].sort_values("Remaining")
 
     if any(k in q for k in ["solde", "bilan", "résumé", "resume", "revenu", "épargne", "epargne", "reste"]):
-        status_msg = (
-            "✅ **Solde positif** : vos revenus couvrent l'ensemble des dépenses sur la période sélectionnée."
+        insight = (
+            "Votre solde est **positif** : les entrées couvrent les dépenses sur le périmètre filtré."
             if balance >= 0
-            else "⚠️ **Solde déficitaire** : les dépenses dépassent les revenus sur la période sélectionnée."
+            else "Attention, les dépenses dépassent les revenus sur le périmètre filtré."
         )
         return (
-            f"### 📊 Bilan financier global\n"
-            f"- **Revenus (`credit`) :** `{total_income:,.2f}`\n"
-            f"- **Dépenses (`debit`) :** `{total_spent:,.2f}`\n"
-            f"- **Solde net :** `{balance:,.2f}`\n\n"
-            f"{status_msg}"
+            f"**Synthèse financière**\n\n"
+            f"- **Revenus (`credit`)** : `{total_income:,.2f}`\n"
+            f"- **Dépenses (`debit`)** : `{total_spent:,.2f}`\n"
+            f"- **Solde net** : `{balance:,.2f}`\n\n"
+            f"{insight}"
         )
 
     if any(k in q for k in ["dépense", "depense", "catégorie", "categorie", "top", "plus", "coûte", "coute"]):
         if spent_by_cat.empty:
-            return "Aucune dépense (`debit`) trouvée avec les filtres actuels."
-        lines = "\n".join([f"- **{cat}** : `{val:,.2f}`" for cat, val in spent_by_cat.head(5).items()])
-        return f"### 💸 Principales catégories de dépenses\n{lines}"
+            return "Aucune transaction de type `debit` ne correspond aux filtres sélectionnés."
+        rows = "\n".join([f"- **{cat}** — `{val:,.2f}`" for cat, val in spent_by_cat.head(5).items()])
+        return f"**Top 5 des catégories de dépenses**\n\n{rows}"
 
     if any(k in q for k in ["budget", "dépasse", "depasse", "alerte", "limite", "écart", "ecart"]):
         if over_budget.empty:
-            return "✅ **Aucune alerte budgétaire** : toutes les catégories respectent le budget défini."
-        lines = "\n".join(
+            return "Aucune catégorie ne dépasse son budget sur la sélection actuelle."
+        rows = "\n".join(
             [
-                f"- **{row['Category']}** : dépensé `{row['Spent']:,.2f}` / budget `{row['Budget']:,.2f}` "
-                f"(dépassement de **`{abs(row['Remaining']):,.2f}`**)"
-                for _, row in over_budget.head(5).iterrows()
+                f"- **{r['Category']}** : `{r['Spent']:,.2f}` / `{r['Budget']:,.2f}` "
+                f"(dépassement : `{abs(r['Remaining']):,.2f}`)"
+                for _, r in over_budget.head(5).iterrows()
             ]
         )
-        return f"### ⚠️ Catégories en dépassement de budget\n{lines}"
+        return f"**Alertes budgétaires (dépassements)**\n\n{rows}"
 
     if any(k in q for k in ["conseil", "astuce", "économis", "economis", "réduire", "reduire", "recommandation"]):
         tips = [
-            "Examinez régulièrement les catégories les plus actives pour repérer les achats récurrents évitables.",
-            "Comparez chaque fin de mois vos dépenses réelles au budget cible afin d'ajuster les plafonds.",
-            "Réservez une part fixe de vos entrées (`credit`) avant les dépenses variables.",
+            "Surveillez chaque semaine les catégories à fort volume pour limiter les dépenses impulsives.",
+            "Comparez régulièrement les dépenses réelles aux budgets alloués afin d'ajuster vos plafonds.",
+            "Conservez une marge de sécurité dès réception des crédits.",
         ]
         if not over_budget.empty:
-            top_over = over_budget.iloc[0]["Category"]
-            tips.insert(
-                0,
-                f"Concentrez vos efforts en priorité sur **{top_over}**, qui affiche l'écart budgétaire le plus élevé.",
-            )
-        return "### 💡 Conseils budgétaires\n" + "\n".join([f"- {t}" for t in tips])
+            top_cat = over_budget.iloc[0]["Category"]
+            tips.insert(0, f"Priorisez une revue des dépenses sur **{top_cat}** (écart budgétaire le plus marqué).")
+        return "**Recommandations budgétaires**\n\n" + "\n".join([f"- {t}" for t in tips])
 
     return (
-        "Voici comment vous pouvez m'interroger :\n"
-        "- **Bilan et solde :** *« Quel est mon solde et mon bilan ? »*\n"
-        "- **Principales dépenses :** *« Quelles sont mes plus grandes dépenses ? »*\n"
-        "- **Suivi du budget :** *« Quelles catégories dépassent leur budget ? »*\n"
-        "- **Recommandations :** *« Donne-moi des conseils pour mieux gérer mon budget »*"
+        "Je peux analyser vos données en temps réel :\n\n"
+        "- *« Quel est mon solde et mon bilan ? »*\n"
+        "- *« Quelles sont mes plus grandes dépenses ? »*\n"
+        "- *« Quelles catégories dépassent leur budget ? »*\n"
+        "- *« Donne-moi des conseils pour mieux gérer mon budget »*"
     )
 
 
@@ -140,242 +167,259 @@ try:
     model, preprocessor, labels = load_assets()
     raw_tx, budgets = load_data()
 except Exception as exc:
-    st.error("Impossible de charger le modèle, le préprocesseur ou les fichiers de données.")
+    st.error("Erreur lors du chargement des fichiers du modèle ou des données.")
     st.exception(exc)
     st.stop()
 
-# Barre latérale de filtres et d'informations
-st.sidebar.header("⚙️ Filtres & Informations")
-st.sidebar.caption("Projet IA Avancée — Groupe 11")
+with st.sidebar:
+    st.markdown("### ✦ Finance AI · Groupe 11")
+    st.caption("Modèle BiLSTM · Prétraitement NLP · Analyse budgétaire")
+    st.divider()
 
-valid_dates = raw_tx["Date"].dropna()
-if not valid_dates.empty:
-    min_d, max_d = valid_dates.min().date(), valid_dates.max().date()
-    selected_range = st.sidebar.date_input(
-        "Période d'analyse",
-        value=(min_d, max_d),
-        min_value=min_d,
-        max_value=max_d,
+    accounts_list = sorted(raw_tx["Account Name"].dropna().astype(str).unique().tolist())
+    selected_accounts = st.multiselect(
+        "Comptes analysés",
+        options=accounts_list,
+        default=accounts_list,
     )
-else:
-    selected_range = None
 
-accounts_list = sorted(raw_tx["Account Name"].dropna().astype(str).unique().tolist())
-selected_accounts = st.sidebar.multiselect(
-    "Comptes inclus",
-    options=accounts_list,
-    default=accounts_list,
-)
+    valid_dates = raw_tx["Date"].dropna()
+    if not valid_dates.empty:
+        min_d, max_d = valid_dates.min().date(), valid_dates.max().date()
+        selected_range = st.date_input(
+            "Intervalle de dates",
+            value=(min_d, max_d),
+            min_value=min_d,
+            max_value=max_d,
+        )
+    else:
+        selected_range = None
+
+    st.divider()
+    st.caption("Les bilans et conseils reposent sur des règles analytiques appliquées aux fichiers chargés.")
 
 filtered_tx = raw_tx.copy()
 if selected_accounts:
     filtered_tx = filtered_tx[filtered_tx["Account Name"].astype(str).isin(selected_accounts)]
-
 if isinstance(selected_range, tuple) and len(selected_range) == 2:
-    start_dt, end_dt = pd.to_datetime(selected_range[0]), pd.to_datetime(selected_range[1])
+    d_start, d_end = pd.to_datetime(selected_range[0]), pd.to_datetime(selected_range[1])
     filtered_tx = filtered_tx[
-        filtered_tx["Date"].isna() | ((filtered_tx["Date"] >= start_dt) & (filtered_tx["Date"] <= end_dt))
+        filtered_tx["Date"].isna() | ((filtered_tx["Date"] >= d_start) & (filtered_tx["Date"] <= d_end))
     ]
 
-# En-tête et indicateurs clés
 st.markdown(
     """
-    <div class="main-header">
-        <h2 style="margin:0;">💰 Assistant Intelligent de Gestion Financière Personnelle</h2>
-        <p class="sub-note" style="margin:0.25rem 0 0 0;">
-            Classification automatique par modèle LSTM/BiLSTM, suivi budgétaire et assistant conversationnel.
+    <div class="hero-card">
+        <span class="hero-badge">GROUPE 11 · DEEP LEARNING &amp; STREAMLIT</span>
+        <h1 class="hero-title">✦ Assistant Intelligent de Gestion Financière</h1>
+        <p class="hero-sub">
+            Dialogue interactif, classification de transactions par modèle LSTM/BiLSTM et pilotage budgétaire.
         </p>
     </div>
     """,
     unsafe_allow_html=True,
 )
 
-debits_all = filtered_tx[filtered_tx["Transaction Type"] == "debit"]
-credits_all = filtered_tx[filtered_tx["Transaction Type"] == "credit"]
-total_in = credits_all["Amount"].sum()
-total_out = debits_all["Amount"].sum()
-net_balance = total_in - total_out
-budget_comp = compute_budget_table(filtered_tx, budgets)
-over_count = int((budget_comp["Remaining"] < 0).sum())
+debits_f = filtered_tx[filtered_tx["Transaction Type"] == "debit"]
+credits_f = filtered_tx[filtered_tx["Transaction Type"] == "credit"]
+total_credits = credits_f["Amount"].sum()
+total_debits = debits_f["Amount"].sum()
+net_solde = total_credits - total_debits
+budget_df = compute_budget_table(filtered_tx, budgets)
+over_cnt = int((budget_df["Remaining"] < 0).sum())
 
-k1, k2, k3, k4 = st.columns(4)
-k1.metric("Revenus (credit)", f"{total_in:,.2f}")
-k2.metric("Dépenses (debit)", f"{total_out:,.2f}")
-k3.metric("Solde net", f"{net_balance:,.2f}", delta=f"{net_balance:,.2f}")
-k4.metric("Catégories en dépassement", f"{over_count}")
+m1, m2, m3, m4 = st.columns(4)
+m1.metric("Revenus (credit)", f"{total_credits:,.2f}")
+m2.metric("Dépenses (debit)", f"{total_debits:,.2f}")
+m3.metric("Solde net", f"{net_solde:,.2f}", delta=f"{net_solde:,.2f}")
+m4.metric("Dépassements budget", f"{over_cnt}")
+
+st.write("")
 
 tab_chat, tab_pred, tab_summary, tab_budget = st.tabs(
     [
-        "🤖 Chatbot financier",
-        "🔮 Prédiction LSTM",
-        "📊 Résumé des transactions",
-        "🎯 Budget vs Dépenses",
+        "✦ Assistant Chat",
+        "⚡ Prédiction BiLSTM",
+        "◈ Transactions",
+        "◎ Budget",
     ]
 )
 
 with tab_chat:
-    st.subheader("Assistant conversationnel financier")
-    st.caption("Posez une question sur votre solde, vos principales dépenses, vos alertes budgétaires ou vos objectifs d'économie.")
+    top_bar_l, top_bar_r = st.columns([5, 1])
+    with top_bar_l:
+        st.markdown("#### Conversation avec l'assistant financier")
+    with top_bar_r:
+        if st.button("Nouveau fil", use_container_width=True):
+            st.session_state.chat_msgs = [
+                {
+                    "role": "assistant",
+                    "content": "Nouvelle conversation prête. Posez une question sur votre solde, vos dépenses ou votre budget.",
+                }
+            ]
+            st.rerun()
 
-    if "chat_history" not in st.session_state:
-        st.session_state.chat_history = [
+    if "chat_msgs" not in st.session_state:
+        st.session_state.chat_msgs = [
             {
                 "role": "assistant",
-                "content": "Bonjour ! Je peux analyser votre solde, vos dépenses par catégorie, vos écarts budgétaires et vous proposer des conseils pratiques.",
+                "content": "Bonjour ! Je suis prêt à analyser votre solde, vos catégories de dépenses, vos dépassements budgétaires ou à vous proposer des pistes d'optimisation.",
             }
         ]
 
-    b1, b2, b3, b4, b5 = st.columns([1.2, 1.3, 1.3, 1.4, 1.1])
-    triggered_prompt = None
-    if b1.button("Quel est mon solde ?"):
-        triggered_prompt = "Quel est mon solde ?"
-    if b2.button("Top 5 dépenses"):
-        triggered_prompt = "Quelles sont mes plus grandes dépenses ?"
-    if b3.button("Alertes budget"):
-        triggered_prompt = "Quelles catégories dépassent leur budget ?"
-    if b4.button("Conseils budgétaires"):
-        triggered_prompt = "Donne-moi des conseils pour mieux gérer mon budget"
-    if b5.button("Effacer"):
-        st.session_state.chat_history = [
-            {
-                "role": "assistant",
-                "content": "Conversation réinitialisée. Comment puis-je vous aider ?",
-            }
-        ]
+    quick_prompts = [
+        "Quel est mon solde ?",
+        "Top 5 dépenses",
+        "Alertes budget",
+        "Conseils d'économie",
+    ]
+    pill_choice = st.pills(
+        "Suggestions rapides",
+        options=quick_prompts,
+        selection_mode="single",
+        key="quick_pill_prompt",
+    )
+
+    chat_box = st.container(border=True, height=390)
+    with chat_box:
+        for m in st.session_state.chat_msgs:
+            avatar = "✦" if m["role"] == "assistant" else "👤"
+            with st.chat_message(m["role"], avatar=avatar):
+                st.markdown(m["content"])
+
+    typed_q = st.chat_input("Demandez votre solde, vos top dépenses, les alertes budget ou des conseils...")
+    active_q = typed_q or pill_choice
+
+    if active_q and active_q != st.session_state.get("last_handled_q"):
+        st.session_state["last_handled_q"] = active_q
+        st.session_state.chat_msgs.append({"role": "user", "content": active_q})
+        reply_txt = answer_chatbot(active_q, filtered_tx, budgets)
+        st.session_state.chat_msgs.append({"role": "assistant", "content": reply_txt})
         st.rerun()
 
-    for msg in st.session_state.chat_history:
-        with st.chat_message(msg["role"]):
-            st.markdown(msg["content"])
-
-    prompt_input = st.chat_input("Écrivez votre question financière ici...") or triggered_prompt
-    if prompt_input:
-        st.session_state.chat_history.append({"role": "user", "content": prompt_input})
-        with st.chat_message("user"):
-            st.markdown(prompt_input)
-
-        reply = answer_chatbot(prompt_input, filtered_tx, budgets)
-        st.session_state.chat_history.append({"role": "assistant", "content": reply})
-        with st.chat_message("assistant"):
-            st.markdown(reply)
-
 with tab_pred:
-    st.subheader("Prédire la catégorie d'une transaction")
-    st.caption("Utilise le préprocesseur texte et le modèle LSTM entraînés pour estimer la catégorie.")
+    st.markdown("#### Classification automatique d'une transaction")
+    st.caption("Saisissez une description ou choisissez un exemple pour estimer la catégorie via le modèle entraîné.")
 
-    if "pred_history" not in st.session_state:
-        st.session_state.pred_history = []
+    if "pred_log" not in st.session_state:
+        st.session_state.pred_log = []
 
-    ex1, ex2, ex3 = st.columns(3)
-    if ex1.button("Exemple : Coffee shop"):
-        st.session_state["desc_input"] = "Coffee shop"
-    if ex2.button("Exemple : Grocery store"):
-        st.session_state["desc_input"] = "Grocery store"
-    if ex3.button("Exemple : Monthly paycheck"):
-        st.session_state["desc_input"] = "Monthly paycheck"
-
-    description = st.text_input(
-        "Description de la transaction",
-        key="desc_input",
-        placeholder="Ex. Coffee shop, Grocery store, Netflix...",
+    sample_choice = st.pills(
+        "Exemples prêts à tester",
+        options=["Coffee shop", "Grocery store", "Monthly paycheck", "Netflix subscription"],
+        selection_mode="single",
+        key="sample_tx_pill",
     )
-    c_type, c_acc = st.columns(2)
-    transaction_type = c_type.selectbox("Type de transaction", ["debit", "credit"])
-    account = c_acc.selectbox(
-        "Compte",
-        accounts_list if accounts_list else ["Checking"],
-    )
+    if sample_choice and sample_choice != st.session_state.get("last_sample_applied"):
+        st.session_state["last_sample_applied"] = sample_choice
+        st.session_state["tx_desc_field"] = sample_choice
 
-    if st.button("Prédire la catégorie", type="primary"):
-        if not description.strip():
-            st.warning("Veuillez saisir une description avant de lancer la prédiction.")
+    with st.container(border=True):
+        desc_val = st.text_input(
+            "Description",
+            key="tx_desc_field",
+            placeholder="Ex. Coffee shop, Grocery store, Paycheck...",
+        )
+        col_t, col_a = st.columns(2)
+        tx_type = col_t.selectbox("Type de transaction", ["debit", "credit"])
+        tx_acc = col_a.selectbox("Compte", accounts_list if accounts_list else ["Checking"])
+
+        run_pred = st.button("Analyser la transaction", type="primary")
+
+    if run_pred:
+        if not desc_val.strip():
+            st.warning("Ajoutez une description avant de lancer la prédiction.")
         else:
-            model_input = f"{description.strip()} {transaction_type} {account}".lower()
-            sequence = preprocessor(tf.constant([model_input]))
-            probs = model.predict(sequence, verbose=0)[0]
-            top_indices = np.argsort(probs)[::-1][:3]
+            with st.status("Inférence du modèle en cours...", expanded=False) as status_box:
+                model_str = f"{desc_val.strip()} {tx_type} {tx_acc}".lower()
+                seq = preprocessor(tf.constant([model_str]))
+                probs = model.predict(seq, verbose=0)[0]
+                top3_idx = np.argsort(probs)[::-1][:3]
+                status_box.update(label="Prédiction terminée", state="complete")
 
-            best_idx = int(top_indices[0])
-            best_label = labels[best_idx]
-            best_conf = float(probs[best_idx]) * 100.0
+            best_i = int(top3_idx[0])
+            best_cat = labels[best_i]
+            best_pct = float(probs[best_i]) * 100.0
 
-            st.success(f"Catégorie prédite : **{best_label}**")
-            st.write(f"Confiance du modèle : **{best_conf:.1f}%**")
-            st.caption("La prédiction est une estimation statistique du modèle, pas une certitude.")
+            with st.container(border=True):
+                res_l, res_r = st.columns([2, 1])
+                res_l.markdown(f"### Catégorie prédite : `{best_cat}`")
+                res_l.caption("Estimation statistique produite par le modèle — à vérifier selon le contexte réel.")
+                res_r.metric("Confiance", f"{best_pct:.1f}%")
 
-            top_df = pd.DataFrame(
-                {
-                    "Catégorie": [labels[int(i)] for i in top_indices],
-                    "Probabilité (%)": [round(float(probs[int(i)]) * 100.0, 1) for i in top_indices],
-                }
-            )
-            st.dataframe(top_df, hide_index=True, use_container_width=True)
+                top3_df = pd.DataFrame(
+                    {
+                        "Catégorie": [labels[int(i)] for i in top3_idx],
+                        "Probabilité (%)": [round(float(probs[int(i)]) * 100.0, 1) for i in top3_idx],
+                    }
+                )
+                st.dataframe(top3_df, hide_index=True, use_container_width=True)
 
-            st.session_state.pred_history.insert(
+            st.session_state.pred_log.insert(
                 0,
                 {
-                    "Description": description.strip(),
-                    "Type": transaction_type,
-                    "Compte": account,
-                    "Catégorie prédite": best_label,
-                    "Confiance (%)": round(best_conf, 1),
+                    "Description": desc_val.strip(),
+                    "Type": tx_type,
+                    "Compte": tx_acc,
+                    "Catégorie": best_cat,
+                    "Confiance (%)": round(best_pct, 1),
                 },
             )
 
-    if st.session_state.pred_history:
-        st.markdown("#### Historique des tests de la session")
-        st.dataframe(
-            pd.DataFrame(st.session_state.pred_history),
-            hide_index=True,
-            use_container_width=True,
-        )
+    if st.session_state.pred_log:
+        st.markdown("##### Prédictions récentes")
+        st.dataframe(pd.DataFrame(st.session_state.pred_log), hide_index=True, use_container_width=True)
 
 with tab_summary:
-    st.subheader("Résumé des transactions")
-    kind = st.selectbox("Type à analyser", ["debit", "credit"], key="summary_kind")
-    view = filtered_tx[filtered_tx["Transaction Type"] == kind].copy()
+    st.markdown("#### Vue analytique des transactions")
+    tx_kind = st.segmented_control(
+        "Type d'opération",
+        options=["debit", "credit"],
+        default="debit",
+    ) or "debit"
 
-    m1, m2, m3 = st.columns(3)
-    m1.metric("Nombre d'opérations", f"{len(view):,}")
-    m2.metric("Montant total (unité source)", f"{view['Amount'].sum():,.2f}")
-    m3.metric("Montant moyen", f"{view['Amount'].mean():,.2f}" if len(view) > 0 else "0.00")
+    subset = filtered_tx[filtered_tx["Transaction Type"] == tx_kind].copy()
+    s1, s2, s3 = st.columns(3)
+    s1.metric("Opérations", f"{len(subset):,}")
+    s2.metric("Volume total", f"{subset['Amount'].sum():,.2f}")
+    s3.metric("Moyenne / opération", f"{subset['Amount'].mean():,.2f}" if len(subset) > 0 else "0.00")
 
-    if not view.empty:
-        by_cat = view.groupby("Category")["Amount"].sum().sort_values(ascending=False)
-        st.bar_chart(by_cat)
-        st.dataframe(view.sort_values("Date", ascending=False), use_container_width=True)
+    if not subset.empty:
+        with st.container(border=True):
+            st.markdown("##### Répartition par catégorie")
+            st.bar_chart(subset.groupby("Category")["Amount"].sum().sort_values(ascending=False), height=280)
+        st.dataframe(subset.sort_values("Date", ascending=False), use_container_width=True, height=320)
     else:
-        st.info("Aucune transaction disponible pour cette sélection.")
+        st.info("Aucune opération à afficher pour ce filtre.")
 
 with tab_budget:
-    st.subheader("Comparaison des dépenses au budget")
-    st.dataframe(
-        budget_comp.style.format(
-            {
-                "Budget": "{:,.2f}",
-                "Spent": "{:,.2f}",
-                "Remaining": "{:,.2f}",
-                "Usage_%": "{:.1f}%",
-            }
-        ),
-        use_container_width=True,
-    )
-
-    st.markdown("#### Visualisation du taux d'utilisation par catégorie")
-    for _, row in budget_comp.iterrows():
-        usage = max(0.0, float(row["Usage_%"]))
-        bar_val = min(1.0, usage / 100.0)
-        label_txt = (
-            f"**{row['Category']}** — `{row['Spent']:,.2f}` / `{row['Budget']:,.2f}` "
-            f"(`{usage:.1f}%`)"
+    st.markdown("#### Suivi budgétaire par catégorie")
+    with st.container(border=True):
+        st.dataframe(
+            budget_df.style.format(
+                {
+                    "Budget": "{:,.2f}",
+                    "Spent": "{:,.2f}",
+                    "Remaining": "{:,.2f}",
+                    "Usage_%": "{:.1f}%",
+                }
+            ),
+            use_container_width=True,
+            height=290,
         )
-        if row["Remaining"] < 0:
-            st.warning(f"{label_txt} — Dépassement : `{abs(row['Remaining']):,.2f}`")
-        else:
-            st.write(label_txt)
-        st.progress(bar_val)
+
+    st.markdown("##### Jauges de consommation budgétaire")
+    with st.container(border=True):
+        for _, r in budget_df.iterrows():
+            pct = max(0.0, float(r["Usage_%"]))
+            ratio = min(1.0, pct / 100.0)
+            c_txt, c_bar = st.columns([2.2, 1.8])
+            c_txt.write(f"**{r['Category']}** · `{r['Spent']:,.2f}` / `{r['Budget']:,.2f}` (`{pct:.1f}%`)")
+            c_bar.progress(ratio)
+            if r["Remaining"] < 0:
+                st.caption(f"⚠️ Dépassement de `{abs(r['Remaining']):,.2f}` sur **{r['Category']}**.")
 
     st.caption(
-        "Note : l'unité monétaire n'est pas explicitement précisée dans les fichiers CSV fournis ; "
+        "Remarque : l'unité monétaire n'est pas spécifiée dans les fichiers CSV fournis ; "
         "vérifiez la source du dataset avant d'indiquer une devise précise dans vos livrables."
     )
