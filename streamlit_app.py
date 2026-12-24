@@ -646,6 +646,8 @@ def answer_chatbot(
 try:
     model, preprocessor, labels = load_assets()
     raw_tx, budgets = load_data()
+    raw_tx = raw_tx[raw_tx["Category"] != "Alcohol & Bars"]
+    budgets = budgets[budgets["Category"] != "Alcohol & Bars"]
 except Exception as exc:
     st.error("Erreur lors du chargement des fichiers du modèle ou des données.")
     st.exception(exc)
