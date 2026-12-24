@@ -9,7 +9,7 @@ BASE = Path(__file__).resolve().parent
 DATA = BASE / "data"
 
 st.set_page_config(
-    page_title="Finance AI — Groupe 11",
+    page_title="Finance AI — Assistant Financier",
     page_icon="💰",
     layout="wide",
     initial_sidebar_state="expanded",
@@ -295,7 +295,6 @@ def answer_chatbot(
     over_budget = comp[comp["Remaining"] < 0].sort_values("Remaining")
     within_budget = comp[comp["Remaining"] >= 0].sort_values("Remaining", ascending=False)
 
-    # 1. Salutations
     if any(w in q for w in ["bonjour", "salut", "bonsoir", "hello", "coucou", "hey"]):
         return (
             f"Bonjour ! Nous avons actuellement **{nb_total:,} transactions** analysées sur la période filtrée.\n\n"
@@ -306,7 +305,6 @@ def answer_chatbot(
             "- des **conseils budgétaires** ou classer une transaction (ex. *« classe : coffee shop »*)"
         )
 
-    # 2. Conseils et recommandations (avant l'aide pour capter 'comment économiser')
     if any(
         k in q
         for k in [
@@ -338,7 +336,6 @@ def answer_chatbot(
             conseils.insert(0, f"Agissez en priorité sur **{pire}**, qui affiche le dépassement budgétaire le plus élevé.")
         return "**Conseils pratiques de gestion financière**\n\n" + "\n".join([f"- {c}" for c in conseils])
 
-    # 3. Aide / questions possibles / utilisation
     if any(
         w in q
         for w in [
@@ -359,6 +356,7 @@ def answer_chatbot(
             "donne-moi",
             "réinitialiser",
             "reinitialiser",
+            "supprimer",
             "filtrer",
             "tester",
             "comment puis-je vous",
@@ -372,10 +370,9 @@ def answer_chatbot(
             "- **Budget & écarts :** *« Quelles catégories dépassent leur budget ? »*, *« Quelles catégories respectent encore leur budget ? »*, *« Combien reste-t-il sur mon budget global ? »*\n"
             "- **Classification IA :** *« Classe : coffee shop »*, *« Catégorie de Starbucks »*, *« Prédire la catégorie de pharmacy »*\n"
             "- **Conseils :** *« Donne-moi des conseils pour mieux gérer mon budget »*\n\n"
-            "Astuce : utilisez la barre latérale pour filtrer par **compte**, **date** ou **ajouter une transaction**, et le bouton **Nouveau fil** pour réinitialiser le chat."
+            "Astuce : ajoutez ou supprimez vos transactions ajoutées, ajustez vos budgets et réinitialisez vos modifications depuis la barre latérale."
         )
 
-    # 4. Classification IA
     prefixes = [
         "classe :",
         "classe:",
@@ -411,7 +408,6 @@ def answer_chatbot(
     if any(m in q for m in known_merchants) and any(w in q for w in ["catégorie", "categorie", "classe", "prédire", "predire"]):
         return _classify_text(question, model, preprocessor, labels)
 
-    # 5. Nombre d'opérations / transactions
     if any(
         k in q
         for k in [
@@ -433,7 +429,6 @@ def answer_chatbot(
             f"- **Opérations de débit (`debit`) :** `{nb_debits:,}`"
         )
 
-    # 6. Ratio dépenses / revenus et épargne
     if any(
         k in q
         for k in [
@@ -457,7 +452,6 @@ def answer_chatbot(
             f"- **Verdict :** {plus_depense}"
         )
 
-    # 7. Solde / revenus / bilan / différence
     if any(
         k in q
         for k in [
@@ -496,7 +490,6 @@ def answer_chatbot(
             f"{statut}"
         )
 
-    # 8. Catégories spécifiques
     if any(w in q for w in ["alimentation", "grocer", "course", "nourriture"]):
         return _sum_matching_categories(debits, ["grocer", "food", "aliment"], "Alimentation / Courses")
     if any(w in q for w in ["restaurant", "resto", "dîner", "diner", "repas", "fast food", "coffee"]):
@@ -508,7 +501,6 @@ def answer_chatbot(
     if any(w in q for w in ["facture", "abonnement", "électricité", "electricite", "internet", "téléphone", "telephone", "utilit", "tv", "music", "movie"]):
         return _sum_matching_categories(debits, ["utilit", "internet", "phone", "television", "music", "movie", "bill"], "Factures & Abonnements")
 
-    # 9. Moyenne par transaction
     if any(k in q for k in ["moyenne", "moyennes", "en moyenne"]):
         moy_debit = float(debits["Amount"].mean()) if nb_debits > 0 else 0.0
         moy_global = float(tx_df["Amount"].mean()) if nb_total > 0 else 0.0
@@ -518,7 +510,6 @@ def answer_chatbot(
             f"- **Moyenne globale toutes opérations :** `{moy_global:,.2f}` (sur `{nb_total:,}` opérations)"
         )
 
-    # 10. Catégories avec le plus d'opérations ou dépenses les plus faibles
     if any(k in q for k in ["concentrent le plus d'opérations", "concentrent le plus d operations", "plus d'opérations", "plus d operations"]):
         if count_by_cat.empty:
             return "Aucune opération de débit disponible."
@@ -537,7 +528,6 @@ def answer_chatbot(
         cat2, val2 = spent_by_cat.index[1], float(spent_by_cat.iloc[1])
         return f"**Deuxième catégorie la plus coûteuse :** **{cat2}** avec `{val2:,.2f}`."
 
-    # 11. Top dépenses / classement / répartition
     if any(
         k in q
         for k in [
@@ -566,7 +556,6 @@ def answer_chatbot(
         lignes = "\n".join([f"- **{cat}** : `{val:,.2f}`" for cat, val in spent_by_cat.head(5).items()])
         return f"**Top 5 des catégories de dépenses**\n\n{lignes}"
 
-    # 12. Budget / écarts / alertes / respect du budget
     if any(
         k in q
         for k in [
@@ -632,7 +621,6 @@ def answer_chatbot(
             f"**Catégories en dépassement :**\n{lignes}"
         )
 
-    # 13. Repli explicite
     return (
         f"Je n'ai pas reconnu de requête financière précise dans *« {question} »*.\n\n"
         "Essayez par exemple :\n"
@@ -646,8 +634,6 @@ def answer_chatbot(
 try:
     model, preprocessor, labels = load_assets()
     raw_tx, budgets = load_data()
-    raw_tx = raw_tx[raw_tx["Category"] != "Alcohol & Bars"]
-    budgets = budgets[budgets["Category"] != "Alcohol & Bars"]
 except Exception as exc:
     st.error("Erreur lors du chargement des fichiers du modèle ou des données.")
     st.exception(exc)
@@ -659,6 +645,17 @@ if "added_tx" not in st.session_state:
 if "custom_budgets" not in st.session_state:
     st.session_state.custom_budgets = budgets.copy()
 
+if "pred_log" not in st.session_state:
+    st.session_state.pred_log = []
+
+if "chat_msgs" not in st.session_state:
+    st.session_state.chat_msgs = [
+        {
+            "role": "assistant",
+            "content": "Bonjour ! Je suis prêt à analyser votre solde, vos catégories de dépenses, vos dépassements budgétaires ou à vous proposer des pistes d'optimisation.",
+        }
+    ]
+
 all_tx = pd.concat([raw_tx, st.session_state.added_tx], ignore_index=True)
 active_budgets = st.session_state.custom_budgets
 
@@ -669,7 +666,7 @@ cat_options = sorted(
 )
 
 with st.sidebar:
-    st.markdown("### Finance AI · Groupe 11")
+    st.markdown("### Finance AI")
     st.caption("Modèle BiLSTM · Prétraitement NLP · Analyse budgétaire")
     st.divider()
 
@@ -692,7 +689,19 @@ with st.sidebar:
         selected_range = None
 
     st.divider()
-    with st.expander("➕ Ajouter une transaction", expanded=False):
+    with st.expander("➕ Ajouter une transaction", expanded=True):
+        if not st.session_state.added_tx.empty:
+            st.markdown("##### Transactions ajoutées")
+            for idx, row in st.session_state.added_tx.iterrows():
+                col_info, col_del = st.columns([4, 1])
+                col_info.caption(f"{row['Description']} · {float(row['Amount']):,.2f} ({row['Transaction Type']})")
+                if col_del.button("🗑️", key=f"del_added_tx_{idx}", help="Supprimer cette transaction"):
+                    st.session_state.added_tx = (
+                        st.session_state.added_tx.drop(index=idx).reset_index(drop=True)
+                    )
+                    st.rerun()
+            st.divider()
+
         with st.form("add_tx_form", clear_on_submit=True):
             new_date = st.date_input("Date")
             new_desc = st.text_input("Description", placeholder="Ex. Supermarché, Café...")
@@ -724,7 +733,7 @@ with st.sidebar:
             else:
                 st.warning("Ajoutez une description.")
 
-    with st.expander("🎯 Modifier un budget", expanded=False):
+    with st.expander("🎯 Modifier / supprimer un budget", expanded=False):
         if not active_budgets.empty:
             budget_cats = active_budgets["Category"].astype(str).tolist()
             target_cat = st.selectbox("Catégorie à ajuster", budget_cats, key="budget_edit_cat")
@@ -738,15 +747,26 @@ with st.sidebar:
                 value=current_val,
                 key="budget_edit_val",
             )
-            if st.button("Enregistrer le budget", key="save_budget_btn"):
+            col_save_b, col_del_b = st.columns(2)
+            if col_save_b.button("Enregistrer", key="save_budget_btn", type="primary"):
                 st.session_state.custom_budgets.loc[
                     st.session_state.custom_budgets["Category"] == target_cat, "Budget"
                 ] = float(new_budget_val)
                 st.success("Budget mis à jour !")
                 st.rerun()
+            if col_del_b.button("Supprimer", key="del_budget_btn"):
+                st.session_state.custom_budgets = (
+                    st.session_state.custom_budgets[
+                        st.session_state.custom_budgets["Category"] != target_cat
+                    ].reset_index(drop=True)
+                )
+                st.success("Catégorie retirée du budget !")
+                st.rerun()
+        else:
+            st.info("Aucune catégorie de budget active.")
 
     if not st.session_state.added_tx.empty or not st.session_state.custom_budgets.equals(budgets):
-        if st.button("🗑️ Réinitialiser mes modifications"):
+        if st.button("♻️ Réinitialiser toutes mes modifications"):
             st.session_state.added_tx = pd.DataFrame(columns=raw_tx.columns)
             st.session_state.custom_budgets = budgets.copy()
             st.rerun()
@@ -766,7 +786,7 @@ if isinstance(selected_range, tuple) and len(selected_range) == 2:
 st.markdown(
     """
     <div class="hero-card">
-        <span class="hero-badge">GROUPE 11 · DEEP LEARNING &amp; STREAMLIT</span>
+        <span class="hero-badge">DEEP LEARNING &amp; STREAMLIT</span>
         <h1 class="hero-title">Assistant Intelligent de Gestion Financière</h1>
         <p class="hero-sub">
             Dialogue interactif, classification de transactions par modèle LSTM/BiLSTM et pilotage budgétaire.
@@ -802,9 +822,14 @@ tab_chat, tab_pred, tab_summary, tab_budget = st.tabs(
 )
 
 with tab_chat:
-    top_bar_l, top_bar_r = st.columns([5, 1])
+    top_bar_l, top_bar_m, top_bar_r = st.columns([4, 1, 1])
     with top_bar_l:
         st.markdown("#### Conversation avec l'assistant financier")
+    with top_bar_m:
+        if st.button("🗑️ Effacer chat"):
+            st.session_state.chat_msgs = []
+            st.session_state["last_handled_q"] = None
+            st.rerun()
     with top_bar_r:
         if st.button("Nouveau fil"):
             st.session_state.chat_msgs = [
@@ -815,14 +840,6 @@ with tab_chat:
             ]
             st.session_state["last_handled_q"] = None
             st.rerun()
-
-    if "chat_msgs" not in st.session_state:
-        st.session_state.chat_msgs = [
-            {
-                "role": "assistant",
-                "content": "Bonjour ! Je suis prêt à analyser votre solde, vos catégories de dépenses, vos dépassements budgétaires ou à vous proposer des pistes d'optimisation.",
-            }
-        ]
 
     quick_prompts = [
         "Quel est mon solde net actuel ?",
@@ -847,10 +864,18 @@ with tab_chat:
 
     chat_box = st.container(border=True, height=390)
     with chat_box:
-        for m in st.session_state.chat_msgs:
+        if not st.session_state.chat_msgs:
+            st.info("Conversation effacée. Posez une nouvelle question ci-dessous.")
+        for idx_m, m in enumerate(st.session_state.chat_msgs):
             avatar = "🤖" if m["role"] == "assistant" else "🧑"
-            with st.chat_message(m["role"], avatar=avatar):
-                st.markdown(m["content"])
+            c_msg, c_del_msg = st.columns([11, 1])
+            with c_msg:
+                with st.chat_message(m["role"], avatar=avatar):
+                    st.markdown(m["content"])
+            with c_del_msg:
+                if st.button("✖", key=f"del_msg_{idx_m}", help="Supprimer ce message"):
+                    st.session_state.chat_msgs.pop(idx_m)
+                    st.rerun()
 
     typed_q = st.chat_input("Demandez votre solde, vos top dépenses, les alertes budget ou des conseils...")
     active_q = typed_q or pill_choice
@@ -866,8 +891,6 @@ with tab_pred:
     st.markdown("#### Classification automatique d'une transaction")
     st.caption("Saisissez une description ou choisissez un exemple pour estimer la catégorie via le modèle entraîné.")
 
-    if "pred_log" not in st.session_state:
-        st.session_state.pred_log = []
     if "tx_desc_field" not in st.session_state:
         st.session_state["tx_desc_field"] = ""
 
@@ -936,7 +959,11 @@ with tab_pred:
             )
 
     if st.session_state.pred_log:
-        st.markdown("##### Prédictions récentes")
+        hdr_p_l, hdr_p_r = st.columns([4, 1])
+        hdr_p_l.markdown("##### Prédictions récentes")
+        if hdr_p_r.button("🗑️ Vider l'historique"):
+            st.session_state.pred_log = []
+            st.rerun()
         st.dataframe(pd.DataFrame(st.session_state.pred_log), hide_index=True)
 
 with tab_summary:
